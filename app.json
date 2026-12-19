@@ -1,0 +1,174 @@
+{
+	"configVersion": "v2",
+	"app": {
+		"appId": 1142643,
+		"appName": "Search+",
+		"appType": "app",
+		"version": {
+			"code": 1,
+			"name": "0.1.0"
+		},
+		"icon": "icon.png",
+		"vender": "dar",
+		"description": "Web search on the watch"
+	},
+	"permissions": [],
+	"runtime": {
+		"apiVersion": {
+			"compatible": "1.0.0",
+			"target": "1.0.1",
+			"minVersion": "1.0.0"
+		}
+	},
+	"debug": false,
+	"targets": {
+		"gts4mini": {
+			"module": {
+				"page": {
+					"pages": [
+						"page/index",
+						"page/results",
+						"page/reader",
+						"page/input"
+					]
+				},
+				"app-side": {
+					"path": "app-side/index"
+				},
+				"setting": {
+					"path": "setting/index"
+				}
+			},
+			"platforms": [
+				{
+					"name": "gts4mini",
+					"deviceSource": 246
+				},
+				{
+					"name": "gts4mini-w",
+					"deviceSource": 247
+				}
+			],
+			"designWidth": 336
+		},
+		"bip6": {
+			"module": {
+				"page": {
+					"pages": [
+						"page/index",
+						"page/results",
+						"page/reader",
+						"page/input"
+					]
+				},
+				"app-side": {
+					"path": "app-side/index"
+				},
+				"setting": {
+					"path": "setting/index"
+				},
+				"secondary-widget": {
+					"widgets": [
+						{
+							"path": "secondary-widget/index",
+							"icon": "icon.png",
+							"name": "Search+",
+							"runtime": {
+								"type": "js"
+							}
+						}
+					]
+				}
+			},
+			"platforms": [
+				{
+					"name": "bip6",
+					"deviceSource": 9765120
+				},
+				{
+					"name": "bip6",
+					"deviceSource": 9765121
+				},
+				{
+					"name": "bip6",
+					"deviceSource": 10158337
+				}
+			],
+			"designWidth": 390
+		},
+		"active2": {
+			"module": {
+				"page": {
+					"pages": [
+						"page/index",
+						"page/results",
+						"page/reader",
+						"page/input"
+					]
+				},
+				"app-side": {
+					"path": "app-side/index"
+				},
+				"setting": {
+					"path": "setting/index"
+				},
+				"secondary-widget": {
+					"widgets": [
+						{
+							"path": "secondary-widget/index",
+							"icon": "icon.png",
+							"name": "Search+",
+							"runtime": {
+								"type": "js"
+							}
+						}
+					]
+				}
+			},
+			"platforms": [
+				{
+					"name": "active2",
+					"deviceSource": 8913152
+				},
+				{
+					"name": "active2",
+					"deviceSource": 8913153
+				},
+				{
+					"name": "active2",
+					"deviceSource": 8913155
+				},
+				{
+					"name": "active2",
+					"deviceSource": 8913159
+				},
+				{
+					"name": "active2",
+					"deviceSource": 10092800
+				},
+				{
+					"name": "active2",
+					"deviceSource": 10092801
+				},
+				{
+					"name": "active2",
+					"deviceSource": 10092803
+				},
+				{
+					"name": "active2",
+					"deviceSource": 10092807
+				}
+			],
+			"designWidth": 466
+		}
+	},
+	"i18n": {
+		"en-US": {
+			"appName": "Search+"
+		},
+		"ru-RU": {
+			"appName": "Search+"
+		}
+	},
+	"defaultLanguage": "en-US"
+}
