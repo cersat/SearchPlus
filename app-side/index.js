@@ -1,7 +1,7 @@
 // телефонная часть: ищет в Google или DuckDuckGo и достаёт текст страниц. Запросы идут прямо из Zepp
 // на телефоне (fetch side service), без своего сервера и без отдельного приложения
 import { MessageBuilder } from '../shared/message'
-import { googleRequest, googleState, parseGoogle, ddgRequest, ddgState, parseDdg, parseDdgLite, hostOf, UA_CHROME } from './search'
+import { googleRequest, googleState, googleEmpty, pageTitle, GOOGLE_VARIANTS, parseGoogle, ddgRequest, ddgState, parseDdg, parseDdgLite, hostOf, UA_CHROME } from './search'
 import { extractArticle, paginate, plainTextBlocks } from './reader'
 
 const messageBuilder = new MessageBuilder()
@@ -65,24 +65,33 @@ async function get(req) {
 
 async function searchGoogle(q, lang, next) {
 	const start = next && next.start ? next.start : 0
-	let lastState = ''
-	// сначала выдача в духе SearXNG, если Google требует JavaScript — упрощённая выдача для текстовых браузеров
-	for (let variant = 0; variant < 2; variant++) {
-		let html
+	let worst = null
+	let lastErr = null
+	// перебор вариантов запроса, пока Google не отдаст выдачу или прямо не скажет, что ничего не нашлось
+	for (let variant = 0; variant < GOOGLE_VARIANTS; variant++) {
+		let res
 		try {
-			html = bodyText(await get(googleRequest(q, start, lang, variant)))
+			res = await get(googleRequest(q, start, lang, variant))
 		} catch (e) {
-			if (e.code === 'captcha' || variant === 1) throw e
+			lastErr = e
 			continue
 		}
-		const state = googleState(html)
-		const r = state ? { items: [] } : parseGoogle(html)
+		const html = bodyText(res)
+		// сначала разбор: на настоящей выдаче тоже бывают слова про JavaScript и согласие
+		const r = parseGoogle(html)
 		if (r.items.length) return { items: r.items, next: r.next ? { start: start + 10 } : null }
-		lastState = state || lastState
+		const state = googleState(html)
+		if (!state && googleEmpty(html)) return { items: [], next: null }
+		// запоминаем самый понятный ответ: проверка робота важнее остального
+		const rank = state === 'captcha' ? 3 : state ? 2 : 1
+		if (!worst || rank > worst.rank) worst = { rank, state, status: Number(res.status) || 0, title: pageTitle(html), size: html.length }
 	}
-	if (lastState === 'captcha') throw new Fail('captcha')
-	if (lastState === 'js') throw new Fail('js')
-	return { items: [], next: null }
+	if (!worst) throw lastErr || new Fail('net')
+	if (worst.state === 'captcha') throw new Fail('captcha')
+	// Google ответил, но результатов на странице нет и он не пишет, что ничего не нашлось
+	const e = new Fail(worst.state === 'js' ? 'js' : 'google', worst.status)
+	e.info = (worst.title ? '«' + worst.title + '», ' : '') + (worst.size < 1024 ? worst.size + ' B' : Math.round(worst.size / 1024) + ' KB')
+	throw e
 }
 
 async function searchDdg(q, lang, next) {
@@ -156,7 +165,7 @@ AppSideService({
 			const job = p.m === 'page' ? page(p) : search(p)
 			job
 				.then((result) => ctx.response({ data: { result } }))
-				.catch((e) => ctx.response({ data: { result: { ok: false, err: (e && e.code) || 'net', status: e && e.status, engine: eng } } }))
+				.catch((e) => ctx.response({ data: { result: { ok: false, err: (e && e.code) || 'net', status: e && e.status, info: e && e.info, engine: eng } } }))
 		})
 	},
 	onRun() {},

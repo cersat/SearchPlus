@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 
 register(new URL('./hooks.mjs', import.meta.url))
 const fx = (n) => fs.readFileSync(new URL('./fixtures/' + n, import.meta.url), 'utf8')
-const { parseDdg, parseGoogle, googleState, ddgState, ddgRequest } = await import('../app-side/search.js')
+const { parseDdg, parseGoogle, googleState, googleEmpty, googleRequest, pageTitle, ddgState, ddgRequest } = await import('../app-side/search.js')
 const { extractArticle, paginate } = await import('../app-side/reader.js')
 const { calculate } = await import('../utils/calc.js')
 
@@ -54,6 +54,20 @@ test('google basic', () => {
 	assert.equal(r.next, true)
 	assert.equal(googleState('<a href="/httpservice/retry/enablejs">'), 'js')
 	assert.equal(googleState('<form action="/sorry/index">'), 'captcha')
+})
+
+test('google states', () => {
+	assert.equal(googleState('<form action="https://consent.google.com/save">'), 'consent')
+	assert.equal(googleState('<noscript>Please enable JavaScript</noscript>'), 'js')
+	assert.equal(googleEmpty('<p>Your search - <b>qwzx</b> - did not match any documents.</p>'), true)
+	assert.equal(googleEmpty('<p>По запросу <b>qwzx</b> ничего не найдено.</p>'), true)
+	assert.equal(googleEmpty('<html><title>Google</title><body></body></html>'), false)
+	assert.equal(parseGoogle('<html><title>Google</title><body></body></html>').items.length, 0)
+	assert.equal(pageTitle('<title>Update your browser &amp; more</title>'), 'Update your browser & more')
+	assert.match(googleRequest('кот', 0, 'ru', 0).headers['User-Agent'], /Android/)
+	assert.match(googleRequest('кот', 10, 'ru', 1).url, /start=10.*adtest=on/)
+	assert.match(googleRequest('кот', 0, 'en', 2).url, /gbv=1/)
+	assert.equal(googleRequest('кот', 0, 'ru', 1).headers['Accept-Language'], 'ru,en;q=0.8')
 })
 
 test('article', () => {

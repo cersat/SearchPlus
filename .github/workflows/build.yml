@@ -1,0 +1,58 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Version
+        id: v
+        run: |
+          V=$(node -p "require('./app.json').app.version.name")
+          P=$(node -p "require('./package.json').version")
+          if [ "$V" != "$P" ]; then echo "app.json $V и package.json $P не совпадают"; exit 1; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Release must not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
+            echo "Релиз v${{ steps.v.outputs.version }} уже есть — подними версию"
+            exit 1
+          fi
+
+      - name: Tests
+        run: node --no-warnings tests/run.mjs
+
+      - name: Zip
+        run: git archive --format=zip -o "SearchPlus-${{ steps.v.outputs.version }}.zip" HEAD -- . ':(exclude).github'
+
+      - name: Zab
+        run: |
+          npm install -g @zeppos/zeus-cli@1.10.3
+          node tools/zab.mjs "SearchPlus-${{ steps.v.outputs.version }}.zab"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.v.outputs.version }}
+          gh release create "v$V" "SearchPlus-$V.zab" "SearchPlus-$V.zip" --target "$GITHUB_SHA" --title "Search+ $V" --notes "Search+ $V"

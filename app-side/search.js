@@ -1,9 +1,11 @@
 // поиск: запросы к Google и DuckDuckGo из телефонной части и разбор их страниц без JavaScript
-import { parseHtml, findAll, find, hasClass, textOf, collapse } from './html'
+import { parseHtml, findAll, find, hasClass, textOf, collapse, decodeEntities } from './html'
 
 export const UA_CHROME =
 	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 export const UA_FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0'
+export const UA_CHROME_ANDROID =
+	'Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
 export const UA_LYNX = 'Lynx/2.9.2 libwww-FM/2.14 SSL-MM/1.4.1 OpenSSL/3.0.13'
 
 const MAX_TITLE = 160
@@ -49,26 +51,31 @@ function addItem(list, seen, title, url, snippet) {
 // ---------- Google ----------
 
 // страница выдачи без JavaScript. Параметры adtest — тот же приём, что у SearXNG (декабрь 2026):
-// с ними Google отдаёт обычную HTML-выдачу с прямыми ссылками /url?q=
+// с ними Google отдаёт обычную HTML-выдачу с прямыми ссылками /url?q=. SearXNG при этом подделывает
+// TLS-отпечаток Chrome, а запрос из Zepp на телефоне идёт обычным HTTP-клиентом Android, поэтому
+// перебираем несколько вариантов: Chrome для Android (у SearXNG срабатывал отпечаток chrome_android),
+// Chrome для компьютера и упрощённую выдачу для текстовых браузеров
+export const GOOGLE_VARIANTS = 3
+
 export function googleRequest(q, start, lang, variant) {
 	const hl = lang === 'ru' ? 'ru' : 'en'
-	if (variant === 1) {
+	const headers = {
+		Accept: '*/*',
+		'Accept-Language': hl === 'ru' ? 'ru,en;q=0.8' : 'en,ru;q=0.5',
+		Cookie: 'CONSENT=YES+; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg'
+	}
+	if (variant === 2) {
 		const args = { q, hl, gbv: '1', ie: 'utf8', oe: 'utf8' }
 		if (start) args.start = start
-		return {
-			url: 'https://www.google.com/search?' + form(args),
-			method: 'GET',
-			headers: { 'User-Agent': UA_LYNX, Accept: 'text/html', Cookie: 'CONSENT=YES+' }
-		}
+		headers['User-Agent'] = UA_LYNX
+		headers.Accept = 'text/html'
+		return { url: 'https://www.google.com/search?' + form(args), method: 'GET', headers }
 	}
 	const args = { q, sca_esv: '1', hl, ie: 'utf8', oe: 'utf8' }
 	if (start) args.start = start
 	const tail = '&adtest=on&adtest-useragent=SAMSUNG-GT-S5230&adtest=preview'
-	return {
-		url: 'https://www.google.com/search?' + form(args) + tail,
-		method: 'GET',
-		headers: { 'User-Agent': UA_CHROME, Accept: '*/*', Cookie: 'CONSENT=YES+' }
-	}
+	headers['User-Agent'] = variant === 0 ? UA_CHROME_ANDROID : UA_CHROME
+	return { url: 'https://www.google.com/search?' + form(args) + tail, method: 'GET', headers }
 }
 
 function unwrapGoogle(href) {
@@ -82,11 +89,24 @@ function googleInternal(url) {
 	return /^https?:\/\/([a-z0-9-]+\.)*google\.[a-z.]+(\/|$)/i.test(url) && !/^https?:\/\/(support|developers|blog|cloud|policies)\.google\./i.test(url)
 }
 
+// что за страницу отдал Google, если на ней нет результатов
 export function googleState(html) {
 	const h = String(html || '')
-	if (/\/sorry\/index|unusual traffic|recaptcha|id="captcha-form"/i.test(h)) return 'captcha'
-	if (/httpservice\/retry\/enablejs|please click here if you are not redirected|если вы не будете перенаправлены/i.test(h) && h.length < 60000) return 'js'
+	if (/\/sorry\/index|unusual traffic|recaptcha|id="captcha-form"|необычный трафик/i.test(h)) return 'captcha'
+	if (/consent\.google\.|Before you continue to Google|Прежде чем перейти к Google/i.test(h)) return 'consent'
+	if (/httpservice\/retry\/enablejs|please click here if you are not redirected|если вы не будете перенаправлены|enable javascript|включите javascript/i.test(h)) return 'js'
 	return ''
+}
+
+// настоящая пустая выдача: Google прямо пишет, что ничего не нашлось
+export function googleEmpty(html) {
+	return /did not match any documents|ничего не найдено|не найдено ни одного документа|No results found for/i.test(String(html || ''))
+}
+
+// заголовок страницы — чтобы в ошибке было видно, что именно вернул Google
+export function pageTitle(html) {
+	const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(String(html || ''))
+	return m ? cut(decodeEntities(m[1]), 60) : ''
 }
 
 export function parseGoogle(html) {
